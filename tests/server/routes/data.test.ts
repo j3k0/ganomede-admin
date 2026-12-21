@@ -54,6 +54,24 @@ describe("data routes", () => {
     expect(res.body.id).toBe("doc1");
   });
 
+  it("GET /data/docs/:id asks upstream for the unpatched doc (X-App-Version 999.0.0)", async () => {
+    let sent: string | null = null;
+    mswServer.use(
+      http.get(`${UPSTREAM}/data/v1/docs/%40GameVars`, ({ request }) => {
+        sent = request.headers.get("x-app-version");
+        return HttpResponse.json({ sentry: { enabled: true, sentryEnabled: true } });
+      }),
+    );
+    const app = createTestApp();
+    const cookie = await auth(app);
+    const res = await request(app)
+      .get("/admin/v1/api/data/docs/@GameVars")
+      .set("Cookie", cookie)
+      .set("X-App-Version", "1.0.0");
+    expect(res.status).toBe(200);
+    expect(sent).toBe("999.0.0");
+  });
+
   it("POST /data/docs creates document with secret", async () => {
     mswServer.use(
       http.post(`${UPSTREAM}/data/v1/docs`, async ({ request }) => {
