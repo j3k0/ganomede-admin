@@ -2,6 +2,9 @@ import { Router, type Request, type Response } from "express";
 import type { Config } from "../config.js";
 import { proxyToUpstream } from "../proxy.js";
 
+// Higher than any real release, so version-gated server overrides never apply.
+const EDITOR_APP_VERSION = "999.0.0";
+
 interface DataRouterDeps {
   config: Config;
 }
@@ -57,7 +60,16 @@ export function createDataRouter({ config }: DataRouterDeps): Router {
     const result = await proxyToUpstream(
       base,
       `/data/v1/docs/${encodeURIComponent(id)}`,
-      { method: "GET", timeoutMs: config.UPSTREAM_TIMEOUT_MS, redactSecret: config.API_SECRET },
+      {
+        method: "GET",
+        // Always ask for the doc as a current app version. The server patches
+        // some docs (e.g. @GameVars hides Sentry) for old app versions, and
+        // the editor must see the stored, unpatched document: Replace POSTs
+        // it back whole, so a patched copy would overwrite the real values.
+        headers: { "X-App-Version": EDITOR_APP_VERSION },
+        timeoutMs: config.UPSTREAM_TIMEOUT_MS,
+        redactSecret: config.API_SECRET,
+      },
     );
     res.status(result.status).json(result.data);
   });
